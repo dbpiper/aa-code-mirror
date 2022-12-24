@@ -422,8 +422,7 @@ msgstr "Not found"
 
 #: allthethings/page/templates/page/md5.html:17
 msgid "page.md5.invalid.text"
-msgstr ""
-"“%(md5_input)s” was not found in our database."
+msgstr "“%(md5_input)s” was not found in our database."
 
 #: allthethings/page/templates/page/md5.html:30
 msgid "page.md5.box.issues.text1"
