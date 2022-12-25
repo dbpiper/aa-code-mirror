@@ -482,7 +482,9 @@ msgstr ""
 
 #: allthethings/templates/layouts/index.html:88
 msgid "layout.index.header.progress_bar.text"
-msgstr "5%% del patrimonio escrito de la humanidad preservado para siempre"
+msgstr ""
+"5%% del patrimonio escrito de la humanidad preservado para siempre "
+"%(info_icon)s"
 
 #: allthethings/templates/layouts/index.html:92
 msgid "layout.index.header.nav.home"
