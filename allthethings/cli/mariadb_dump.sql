@@ -2902,9 +2902,9 @@ DROP TABLE IF EXISTS `scihub_dois`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `scihub_dois` (
-  `doi` char(250) NOT NULL,
+  `doi` varchar(250) NOT NULL,
   PRIMARY KEY (`doi`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB PAGE_COMPRESSED=1 PAGE_COMPRESSION_LEVEL=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 /*!40101 SET character_set_client = @saved_cs_client */;
 LOCK TABLES `scihub_dois` WRITE;
 /*!40000 ALTER TABLE `scihub_dois` DISABLE KEYS */;
@@ -2941,7 +2941,7 @@ UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 DROP TABLE IF EXISTS scihub_dois_without_matches;
-CREATE TABLE scihub_dois_without_matches (doi CHAR(250) NOT NULL, PRIMARY KEY(doi)) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin SELECT doi FROM scihub_dois;
+CREATE TABLE scihub_dois_without_matches (doi VARCHAR(250) NOT NULL, PRIMARY KEY(doi)) ENGINE=InnoDB PAGE_COMPRESSED=1 PAGE_COMPRESSION_LEVEL=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin SELECT doi FROM scihub_dois;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
