@@ -3040,6 +3040,28 @@ INSERT INTO `annas_archive_meta__aacid__duxiu_records` VALUES
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
+DROP TABLE IF EXISTS `annas_archive_meta__aacid__duxiu_records_by_filename_decoded`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `annas_archive_meta__aacid__duxiu_records_by_filename_decoded` (
+  `aacid` varchar(250) NOT NULL,
+  `filename_decoded` varchar(8000) NOT NULL,
+  PRIMARY KEY (`aacid`),
+  KEY `filename_decoded` (`filename_decoded`(100))
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+LOCK TABLES `annas_archive_meta__aacid__duxiu_records_by_filename_decoded` WRITE;
+/*!40000 ALTER TABLE `annas_archive_meta__aacid__duxiu_records_by_filename_decoded` DISABLE KEYS */;
+INSERT INTO `annas_archive_meta__aacid__duxiu_records_by_filename_decoded` VALUES
+('aacid__duxiu_records__20240305T000000Z__8ScD4n3RjBeknQuqUEDdDA','\"《生物学各专业期刊学术论文资料目录索引 （一九八二年-至三季度）》_11454502.zip\"'),
+('aacid__duxiu_records__20240305T000000Z__Cag4gQ7Br3b2b8B2FNYTwG','\"11454502.zip\"'),
+('aacid__duxiu_records__20240305T000000Z__R4zHGnMnbJXLgUYGTtSMs6','\"13468429.zip\"'),
+('aacid__duxiu_records__20240305T000000Z__ghUNpbL4svLE22t4LeKyMc','\"开明文库第一辑看云集_10000431.zip\"');
+/*!40000 ALTER TABLE `annas_archive_meta__aacid__duxiu_records_by_filename_decoded` ENABLE KEYS */;
+UNLOCK TABLES;
+/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
+
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
