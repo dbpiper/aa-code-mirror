@@ -1,224 +1,214 @@
-# ISBN Visualization
+# Anna’s Archive
 
-**Please read https://phiresky.github.io/blog/2025/visualizing-all-books-in-isbn-space/ for the live version and description of this project**
+Welcome to the Code repository for Anna's Archive, the comprehensive search engine for books, papers, comics, magazines, and more. This repository contains all the code necessary to run Anna’s Archive locally or deploy it to a production environment.
 
-Screenshots:
+## Quick Start
 
-![Screenshot](src/assets/screenshot.png)
-![Screenshot 2](src/assets/screenshot2.png)
+To get Anna's Archive running locally:
 
-## Setup
+1. **System Requirements**
+  For local development you don't need a super strong computer, but a very cheap VPS isn't going to cut it either. We recommend at least 4GB of RAM and 4GB of free disk space.
 
-Fetch the main repo and (if you want) the precomputed data.
+  WINDOWS AND MAC USERS: if any containers have trouble starting, first make sure to configure Docker Desktop to allocate plenty of resources. We have tested with a memory limit of 8GB and swap of 4GB. CPU limit should matter less, but if you have trouble set it as high as possible.
+
+  A production system needs a lot more, we recommend at least 256GB RAM and 4TB disk space, and a fast 32-core CPU. More is better, especially if you are going to run all of [data-imports/README.md](data-imports/README.md) yourself.
+
+2. **Initial Setup**
+  First install the main prerequisites: git and Docker. Make sure to update to the latest version of Docker!
+
+  In a terminal, clone the repository and set up your environment:
+  ```bash
+  mkdir annas-archive-outer # Several data directories will get created in here.
+  cd annas-archive-outer
+  git clone https://software.annas-archive.gl/AnnaArchivist/annas-archive.git --depth=1
+  cd annas-archive
+  cp .env.dev .env
+  cp data-imports/.env-data-imports.dev data-imports/.env-data-imports
+  ```
+
+  Be sure to edit `VALID_OTHER_DOMAINS` in your `.env` file to include any of your own production domains.
+
+3. **Build and Start the Application**
+
+  Use Docker Compose to build and start the application:
+  ```bash
+  docker compose up --build
+  ```
+  Wait a few minutes for the setup to complete. It's normal to see some errors from the `web` container during the first setup. Wait for all logs to settle down.
+
+  To verify that everything booted properly, in a new terminal window, run
+  ```bash
+  cd annas-archive-outer/annas-archive
+  docker compose ps
+  ```
+
+  All containers should show running (you shouldn't see "restarting").
+
+  If `mariadb` or `mariapersist` have trouble starting, check `mariadb-conf/my.cnf` or `mariadbpersist-conf/my.cnf` and reduce any values ending with `_size`, in particular `key_buffer_size`.
+
+  If `elasticsearch` or `elasticsearchaux` have trouble starting, make sure that you have enough disk space. They won't start if you have less than 10% disk space available (even though they won't actually use it).
+
+4. **Database Initialization**
+
+  In a new terminal window, initialize the database:
+  ```bash
+  cd annas-archive-outer/annas-archive
+  ./run flask cli dbreset
+  ```
+
+  To login to a test account, note the value printed at "Login to ANNTST account with secret key:".
+
+5. **Restart the Application**
+
+  Once the database is initialized, restart the Docker Compose process, by killing it (CTRL+C) and running again:
+  ```bash
+  docker compose up --build
+  ```
+
+  Wait again for the logs to settle down.
+
+6. **Visit Anna's Archive**
+
+   Open your browser and visit [http://localtest.me:8000](http://localtest.me:8000) to access the application.
+
+## Common Issues and Solutions
+
+- **ElasticSearch Permission Issues**
+
+  If you encounter permission errors related to ElasticSearch data, modify the permissions of the ElasticSearch data directories:
+  ```bash
+  sudo chmod 0777 -R ../allthethings-elastic-data/ ../allthethings-elasticsearchaux-data/
+  ```
+  This command grants read, write, and execute permissions to all users for the specified directories, addressing potential startup issues with Elasticsearch.
+
+- **MariaDB Memory Consumption**
+
+  If MariaDB is consuming too much RAM, you might need to adjust its configuration. To do so, comment out the `key_buffer_size` option in `mariadb-conf/my.cnf`.
+
+- **ElasticSearch Heap Size**
+
+  Adjust the size of the ElasticSearch heap by modifying `ES_JAVA_OPTS` in `docker-compose.yml` according to your system's available memory.
+
+- **WSL2 InnoDB Preallocation Errors**
+
+  There is a known problem with WSL2 in relation to docker bind mounts. This can be resolved by using docker volumes instead of bind mounts by modifying `"../allthethings-mariapersist-data:/var/lib/mysql/"` in `docker-compose.yml` to be `"mariapersist-data:/var/lib/mysql/"` and adding `volumes: mariapersist-data:` to the same file. See [related issue](https://github.com/CTFd/CTFd/issues/2600#issuecomment-2365065037) for reference.
+
+  Note: If you do this make sure you have enough disk space where your docker volumes are stored.
+
+  There might be more errors associated with this, such as the mounting of `mariapersist-conf/my.cnf` (which is important for loading it on the correct port 3333). Feel free to send Merge Requests for any more issues you find!
+
+## Architecture Overview
+
+Anna’s Archive is built on a scalable architecture designed to support a large volume of data and users:
+
+- **Web Servers:** One or more servers handling web requests, with heavy caching (e.g., Cloudflare) to optimize performance.
+- **Database Servers:**
+  - Required for minimal operation. If you just run these two servers then some pages won't work, but the main search will work.
+    - ElasticSearch server "elasticsearch" (main search index "Downloads")
+    - MariaDB instance for read/write persistent data like user accounts, logs, comments ("mariapersist").
+  - Full mirror:
+    - ElasticSearch server "elasticsearchaux" (journal papers, digital lending, and metadata).
+    - Mostly used for database generation, but some pages won't work without it (at time of writing: /datasets, /codes, and the /db debug pages):
+      - MariaDB for read-only data with MyISAM tables ("mariadb")
+      - Static read-only files in AAC (Anna’s Archive Container) format (the "allthethings-file-data/" folder), with accompanying index tables (with byte offsets) in MariaDB.
+  - Optional:
+    - A persistent data replica ("mariapersistreplica") for backups and redundancy.
+- **Caching and Proxy Servers:** Recommended setup includes proxy servers (e.g., nginx) in front of the web servers for added control and security (DMCA notices). [Blog post](https://annas-archive.org/blog/how-to-run-a-shadow-library.html).
+
+In our setup, the web and database servers are duplicated multiple times on different servers, with the exception of "mariapersist" which is shared between all servers. The ElasticSearch main server (or both servers) can also be run separately on optimized hardware, since search speed is usually a bottleneck.
+
+## Importing Data
+
+To import all necessary data into Anna’s Archive, refer to the detailed instructions in [data-imports/README.md](data-imports/README.md).
+
+## Translations
+
+We check in .po _and_ .mo files. The process is as follows:
+```sh
+# After updating any `gettext` calls:
+pybabel extract --omit-header -F babel.cfg -o messages.pot .
+pybabel update --omit-header -i messages.pot -d allthethings/translations --no-fuzzy-matching
+
+# After changing any translations:
+pybabel compile -f -d allthethings/translations
+
+# All of the above:
+./update-translations.sh
+
+# Only for english:
+./update-translations-en.sh
+
+# To add a new translation file:
+pybabel init -i messages.pot -d allthethings/translations -l es
+```
+
+Try it out by going to `http://es.localtest.me:8000`
+
+## Production deployment
+
+Be sure to exclude a bunch of stuff, most importantly `docker-compose.override.yml` which is just for local use. E.g.:
 
 ```bash
-# code
-git clone git@github.com:phiresky/isbn-visualization.git
-# precomputed prefix data
-git clone git@github.com:phiresky/isbn-visualization-json.git
-# precomputed png datasets
-git clone git@github.com:phiresky/isbn-visualization-images.git
-cd isbn-visualization
-mkdir public
-ln -s $PWD/../isbn-visualization-images public/images
-ln -s $PWD/../isbn-visualization-json/prefix-data public/prefix-data
+rsync --exclude=.git --exclude=.env --exclude=.env-data-imports --exclude=.DS_Store --exclude=docker-compose.override.yml --exclude=/.pytest_cache/ --exclude=/.ruff_cache/ -av --delete ..
 ```
 
-Then install the JS dependencies. You'll need [pnpm](https://pnpm.io/). The easiest way is corepack, which is bundled with nodejs:
+To set up mariapersistreplica, check out `mariapersistreplica-conf/README.txt`.
 
-```bash
-corepack enable
-pnpm install
-# run in dev mode (WARNING: perf in dev mode is worse than prod mode!)
-pnpm run dev
-# build in prod mode
-pnpm run build
-# serve from any static http server (example)
-cd dist && python3 -m http.server
-```
+## Scraping
 
-## Preprocessing scripts
+Scraping of new datasets is not in scope for this repo, but we nonetheless have a guide here: [SCRAPING.md](SCRAPING.md).
 
-This repo contains a few scripts to generate the relevant data for the web viewer.
+One-time scraped datasets should ideally follow our AAC conventions. Follow this guide to provide us with files that we can easily release: [AAC.md](AAC.md).
 
-### Running in docker
+## Contributing
 
-You can build a docker container containing all relevant code using
+To report bugs or suggest new ideas, please file an ["issue"](https://software.annas-archive.gl/AnnaArchivist/annas-archive/-/issues).
 
-```bash
-docker build -t phiresky/isbn-visualization .
-```
+To contribute code, also file an [issue](https://software.annas-archive.gl/AnnaArchivist/annas-archive/-/issues), and include your `git diff` inline (you can use \`\`\`diff to get some syntax highlighting on the diff). Merge requests are currently disabled for security purposes — if you make consistently useful contributions you might get access.
 
-### `scripts/process-all.sh`
+For larger projects, please contact Anna first on [Reddit](https://www.reddit.com/r/Annas_Archive/).
 
-A convenience script to run the JS build and all processing steps that have not been run yet:
+## Data analysis
 
-Inputs:
+See [this repo](https://github.com/RArtutos/Data-science-starter-kit-Enhance/) to get started.
 
-- PUBLIC_BASE_PATH: the url prefix you will host the project under (e.g. /isbn-visualization)
-- DATA_DIR: the directory the input data files are in and intermediary products will be stored
-- OUTPUT_DIR_PUBLIC: the output dir that you will host on your webhost (under PUBLIC_BASE_PATH)
+## Testing
 
-Run in docker:
+Please run `./run check` before committing to ensure that your changes pass the automated checks. You can also run `./run check:fix` to apply some automatic fixes to common lint issues.
 
-```bash
-docker run --rm -it \
-    -e PUBLIC_BASE_PATH=/isbn-visualization \
-    -e DATA_DIR=/data \
-    -e OUTPUT_DIR_PUBLIC=/public phiresky/isbn-visualization \
-    -v ./data:/data \
-    -v ./public:/public \
-    phiresky/isbn-visualization
-```
+To check that all pages are working, run `./run smoke-test`. You can also run `./run smoke-test <language-code>` to check a single language.
 
-Directly:
+The script will output .html files in the current directory named `<language>--<path>.html`, where path is the url-encoded pathname that errored. You can open that file to see the error.
 
-```
-PUBLIC_BASE_PATH=/ OUTPUT_DIR_PUBLIC=./public DATA_DIR=./data ./scripts/process-all.sh
-```
+You can also do `./run check-dumps` to check that the database is still working.
 
-### `scripts/gen-prefixes.ts`
+If you are changing any translations, you should also run `./run check-translations` to check that *all* translations work.
 
-This script generates the json files representing the groups/publisher ranges.
+There are also some experimental tests in `test-e2e`. You can run them inside the docker container with `./run e2e`, or outside with `uv run pytest test-e2e/`. If a test fails, add `--trace on` to the command, then run `./run cmd playwright show-trace ./test-results/path/to/trace.zip` or `uv run playwright show-trace ./test-results/path/to/trace.zip`.
 
-- Input: `isbngrp_records.jsonl.seekable.zst`
-- Output: `public/prefix-data/*.json` (split by size), `data/prefix-data.json` (the full data)
+(If you are running the tests outside of Docker, you'll need to do `uv playwright install` first.)
 
-```bash
-pnpm tsx scripts/gen-prefixes.ts .../aa_meta__aacid__isbngrp_records__20240920T194930Z--20240920T194930Z.jsonl.seekable.zst
-# compress them with zopfli (if you don't want to install zopfli, use `gzip -9 public/prefix-data/*.json`)
-scripts/minify-prefix-data.sh
-```
+### Testing Viewer
+[pdf](http://localtest.me:8000/view?url=/test-files/sample.pdf)\
+[epub](http://localtest.me:8000/view?url=/test-files/sample.epub)\
+[fb2](http://localtest.me:8000/view?url=/test-files/sample.fb2)\
+[mobi](http://localtest.me:8000/view?url=/test-files/sample.mobi)\
+[djvu](http://localtest.me:8000/view?url=/test-files/sample.djvu)\
+[cbz](http://localtest.me:8000/view?url=/test-files/sample.cbz)\
+[azw3](http://localtest.me:8000/view?url=/test-files/sample.azw3)\
+[cbr](http://localtest.me:8000/view?url=/test-files/sample.cbr)\
+[zip](http://localtest.me:8000/view?url=/test-files/sample.zip)\
+[zip (txts)](http://localtest.me:8000/view?url=/test-files/sample-txt.zip)\
+[rar](http://localtest.me:8000/view?url=/test-files/sample.rar)
+#### Testing Error Handling
+[pdf.js](http://localtest.me:8000/view?url=/test-files/corrupt.pdf)\
+[foliate.js](http://localtest.me:8000/view?url=/test-files/corrupt.epub)\
+[djvu.js](http://localtest.me:8000/view?url=/test-files/corrupt.djvu)\
+[kthoom](http://localtest.me:8000/view?url=/test-files/corrupt.cbr)\
+[villain.js](http://localtest.me:8000/view?url=/test-files/corrupt.zip)
 
-### `scripts/rarity`
 
-This one written in Rust for performance. You'll need the [Rust compiler](https://www.rust-lang.org/).
+## License
 
-- Input: aa_meta**aacid**worldcat\_\_20241230T203056Z--20241230T203056Z.jsonl.seekable.zst
-- Output: `data/library_holding_data.sqlite3`
+Released in the public domain under the terms of [CC0](./LICENSE). By contributing you agree to license your code under the same license.
 
-```bash
-cd scripts/rarity
-export RUSTFLAGS="-C target-cpu=native"
-cargo run --release -- ~/Downloads/annas_archive_meta__aacid__worldcat__20241230T203056Z--20241230T203056Z.jsonl.seekable.zst
-```
-
-It takes 20min-1h to process the 250GByte source file.
-
-### `scripts/write-images`
-
-This script generates the png datasets.
-
-Use `pnpm tsx scripts/write-images list` to list datasets:
-
-```
-Special datasets: [ 'publishers', 'all', 'rarity' ]
-Normal datasets: [...depends on
-]
-```
-
-The syntax is `pnpm tsx scripts/write-images [dataset] [zoom-level|all]`
-
-Use all to generate all zoom levels from 1-4.
-
-Input:
-
-- for the `all` and normal datasets: `data/aa_isbn13_codes_20241204T185335Z.benc.zst` (or set env var `INPUT_BENC=path`)
-- for the `publisher` dataset: `data/prefix-data.json` (generated by `scripts/gen-prefixes.ts`, or set env var `INPUT_PREFIX_DATA=path`)
-- for the `rarity` dataset: `data/library_holding_data.sqlite3` (generated by `scripts/rarity` or set env var `INPUT_HOLDING_SQLITE=path`)
-
-Output:
-
-- `public/images/tiled/[dataset]/zoom-{1,2,3,4}/*.png`
-- `public/images/tiled/[dataset]/written.json` with the list of images (only if zoom level=all)
-- `public/images/tiled/[dataset]/stats.json`
-
-```bash
-# you might want to run some these in parallel, each takes a 1-10 minutes.
-
-for dataset in all publishers rarity publication_date cadal_ssno cerlalc duxiu_ssid edsebk gbooks goodreads ia isbndb isbngrp libby md5 nexusstc nexusstc_download oclc ol rgb trantor; do
-    pnpm tsx scripts/write-images $dataset all
-done
-```
-
-Special datasets:
-
-#### Dataset `all`
-
-Aggregates all datasets, sets white pixels for every book in any of the datasets, black pixels otherwise.
-Zoomed out views contain the average, so a pixel with 50% existing books will be brightness 50%.
-
-#### Dataset `publication_date`
-
-The red in each pixel is the average publication year (minus 1800, clamped to 0-255). The green pixel is the same. The blue pixel is the ratio of books present in the dataset (255 = 100%).
-
-#### Dataset `publishers`
-
-Publishers are assigned an incrementing integer ID by unique `registrant_name`. This integer is stored in the PNG RGB: `publisherId = red * 65536 + green * 256 + blue`.
-
-Zoomed out views contain non-aggregated data (publisher ranges smaller than a pixel will not appear).
-
-#### Dataset `rarity`
-
-The variables holdingCount, editionCount, bookCount are set in the r,g,b colors respectively.
-
-Zoomed out views contain the sum of each of the values. If one of the values is ≥ 255, all values are scaled down accordingly. For example:
-
-`r=4,g=2,b=1` means that there is exactly one book in this pixel with 4 holdings and 2 editions
-`r=10,g=3,b=3` means there's three books with a total of 10 holdings and 3 editions
-`r=10,g=3,b=255` means thre's more than 254 books, with on average `10/255` holdings per book, and `3/255` editions per book.
-`r=255,g=10,b=30` means there's more than 254 holdings, with on average `255/10` holdings per edition and `255/30` books per edition
-
-#### Other datasets
-
-The other datasets contain the data directly from the benc file (white=exists, black=does not exist)
-
-### `scripts/merge-stats.ts`
-
-Merges the statistics from the different datasets into a single file.
-
-- Input: `public/images/tiled/*/stats.json`
-- Output: `public/prefix-data/stats.json`
-
-```bash
-pnpm tsx scripts/merge-stats.ts
-```
-
-### `scripts/minify-images.sh` (optional)
-
-Minify the images using [oxipng](https://github.com/shssoichiro/oxipng) and [pngquant](https://pngquant.org/) (for lossy datasets).
-
-This reduces image size by 5-50%!
-
-```bash
-scripts/minify-images.sh public/images/tiled/
-# or
-scripts/minify-images.sh public/images/tiled/[dataset]
-```
-
-## Running the main web viewer
-
-URLs and paths are configured in `src/config.ts`. The default "advanced config", stored in the URL, is configured in `src/lib/RuntimeConfiguration.ts`.
-
-Development: `pnpm run dev`
-
-Runs the app in the development mode.<br>
-Open [http://localhost:5173](http://localhost:5173) to view it in the browser.
-
-The page will reload if you make edits.<br>
-
-You can use the following debug objects exposed in the dev console:
-
-- `store`: the main state store which can be manipulated, e.g. `store.showGrid = false`
-- `threejsRoot`: the main threejs objects, e.g. `console.log(threejsRoot.camera.zoom)`
-- `isbnlib`: the `isbn3` library for parsing ISBNs
-
-### `pnpm run build`
-
-Builds the app for production to the `dist` folder.<br>
-It bundles the project in production mode and optimizes the build for the best performance.
-If the app should not be hosted in the root path of a domain, set the env var e.g. `PUBLIC_BASE_PATH=/isbn-visualization`.
-
-### Deployment
-
-You can deploy the `dist` folder to any static host provider (netlify, surge, now, etc.)
